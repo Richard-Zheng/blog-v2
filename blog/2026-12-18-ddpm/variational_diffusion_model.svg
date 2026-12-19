@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1220" height="496" viewBox="0 0 1220 496" role="img" aria-labelledby="title desc"
+     font-family="Latin Modern Roman, Times New Roman, Liberation Serif, Nimbus Roman, serif" fill="#101822">
+  <title id="title">Variational diffusion model</title>
+  <desc id="desc">Forward transitions q add noise from x₀ to x_T. Reverse transitions p move toward x₀. A framed landscape, a noisy landscape and a colored mosaic illustrate the three stages.</desc>
+  <defs>
+    <g id="reverse-arrow" fill="#101822">
+      <path d="M 77,0 Q 5,-60 -61,-11.5" fill="none" stroke="#101822" stroke-width="4" stroke-linecap="butt"/>
+      <path d="M -78,0 -60,-25 -60,-12 -48,-8 Z"/>
+    </g>
+    <g id="ellipsis" fill="#101822">
+      <circle cx="-26" cy="0" r="2.7"/>
+      <circle cx="0" cy="0" r="2.7"/>
+      <circle cx="26" cy="0" r="2.7"/>
+    </g>
+    <clipPath id="picture-window">
+      <rect width="136" height="136" rx="7"/>
+    </clipPath>
+    <rect id="picture-frame" width="136" height="136" rx="7" fill="none" stroke="#20374b" stroke-width="2.5"/>
+    <g id="landscape">
+      <rect width="136" height="136" fill="#c7eaff"/>
+      <circle cx="39" cy="37" r="17" fill="#ffad3f"/>
+      <path fill="#239c94" d="M 8,136 93,40 136,89 136,136 Z"/>
+      <path fill="#195f78" d="M 0,106 43,62 115,136 H 0 Z"/>
+      <path fill="#123b60" d="M 42,136 102,86 136,115 V 136 Z"/>
+    </g>
+    <!-- Each path collects all the square tiles of one color. -->
+    <g id="mosaic" shape-rendering="crispEdges">
+      <path fill="#193956" d="M80 0h8v8h-8ZM88 0h8v8h-8ZM8 16h8v8h-8ZM24 32h8v8h-8ZM48 64h8v8h-8ZM0 88h8v8h-8ZM40 88h8v8h-8ZM32 96h8v8h-8ZM32 120h8v8h-8ZM80 120h8v8h-8ZM48 128h8v8h-8Z"/>
+      <path fill="#356eac" d="M24 0h8v8h-8ZM0 16h8v8h-8ZM8 24h8v8h-8ZM72 24h8v8h-8ZM40 40h8v8h-8ZM48 48h8v8h-8ZM88 48h8v8h-8ZM40 56h8v8h-8ZM16 64h8v8h-8ZM40 72h8v8h-8ZM64 88h8v8h-8ZM112 120h8v8h-8ZM128 128h8v8h-8Z"/>
+      <path fill="#589ee6" d="M32 0h8v8h-8ZM0 8h8v8h-8ZM88 16h8v8h-8ZM88 32h8v8h-8ZM104 32h8v8h-8ZM56 40h8v8h-8ZM104 40h8v8h-8ZM32 56h8v8h-8ZM48 56h8v8h-8ZM64 56h8v8h-8ZM24 72h8v8h-8ZM24 88h8v8h-8ZM16 96h8v8h-8ZM72 104h8v8h-8ZM48 112h8v8h-8Z"/>
+      <path fill="#73cae8" d="M24 8h8v8h-8ZM80 24h8v8h-8ZM16 32h8v8h-8ZM80 32h8v8h-8ZM120 32h8v8h-8ZM128 32h8v8h-8ZM8 56h8v8h-8ZM0 64h8v8h-8ZM8 64h8v8h-8ZM56 72h8v8h-8ZM120 72h8v8h-8ZM88 80h8v8h-8ZM56 104h8v8h-8ZM24 112h8v8h-8ZM80 128h8v8h-8ZM88 128h8v8h-8Z"/>
+      <path fill="#b3e7ef" d="M64 0h8v8h-8ZM120 0h8v8h-8ZM96 8h8v8h-8ZM64 24h8v8h-8ZM104 24h8v8h-8ZM8 40h8v8h-8ZM80 40h8v8h-8ZM96 40h8v8h-8ZM120 40h8v8h-8ZM32 64h8v8h-8ZM32 72h8v8h-8ZM104 72h8v8h-8ZM48 80h8v8h-8ZM104 88h8v8h-8ZM40 96h8v8h-8ZM112 104h8v8h-8ZM24 120h8v8h-8ZM40 120h8v8h-8ZM72 120h8v8h-8ZM64 128h8v8h-8ZM96 128h8v8h-8ZM104 128h8v8h-8Z"/>
+      <path fill="#43b6ac" d="M56 0h8v8h-8ZM16 24h8v8h-8ZM96 56h8v8h-8ZM80 64h8v8h-8ZM120 80h8v8h-8ZM104 104h8v8h-8ZM128 104h8v8h-8ZM64 112h8v8h-8ZM72 112h8v8h-8ZM80 112h8v8h-8ZM88 112h8v8h-8ZM64 120h8v8h-8ZM88 120h8v8h-8ZM32 128h8v8h-8ZM56 128h8v8h-8Z"/>
+      <path fill="#367f86" d="M104 0h8v8h-8ZM128 0h8v8h-8ZM48 8h8v8h-8ZM120 8h8v8h-8ZM16 16h8v8h-8ZM24 16h8v8h-8ZM0 48h8v8h-8ZM104 48h8v8h-8ZM80 56h8v8h-8ZM72 64h8v8h-8ZM96 64h8v8h-8ZM120 64h8v8h-8ZM0 72h8v8h-8ZM8 72h8v8h-8ZM8 80h8v8h-8ZM32 80h8v8h-8ZM64 80h8v8h-8ZM104 80h8v8h-8ZM56 88h8v8h-8ZM0 96h8v8h-8ZM64 96h8v8h-8ZM120 104h8v8h-8ZM96 112h8v8h-8ZM120 112h8v8h-8ZM48 120h8v8h-8Z"/>
+      <path fill="#8dceb9" d="M80 8h8v8h-8ZM88 8h8v8h-8ZM40 16h8v8h-8ZM56 24h8v8h-8ZM112 24h8v8h-8ZM24 48h8v8h-8ZM104 56h8v8h-8ZM96 72h8v8h-8ZM16 80h8v8h-8ZM72 88h8v8h-8ZM128 88h8v8h-8ZM24 96h8v8h-8ZM104 112h8v8h-8ZM128 112h8v8h-8ZM104 120h8v8h-8ZM8 128h8v8h-8ZM40 128h8v8h-8Z"/>
+      <path fill="#56559d" d="M96 0h8v8h-8ZM48 16h8v8h-8ZM80 16h8v8h-8ZM48 32h8v8h-8ZM72 32h8v8h-8ZM32 40h8v8h-8ZM16 48h8v8h-8ZM40 48h8v8h-8ZM72 48h8v8h-8ZM0 56h8v8h-8ZM112 72h8v8h-8ZM112 96h8v8h-8ZM120 96h8v8h-8ZM48 104h8v8h-8ZM88 104h8v8h-8Z"/>
+      <path fill="#a18bd3" d="M64 8h8v8h-8ZM0 32h8v8h-8ZM128 40h8v8h-8ZM80 80h8v8h-8ZM16 88h8v8h-8ZM64 104h8v8h-8ZM8 112h8v8h-8ZM16 112h8v8h-8Z"/>
+      <path fill="#e99cc3" d="M40 8h8v8h-8ZM104 8h8v8h-8ZM40 24h8v8h-8ZM32 32h8v8h-8ZM48 40h8v8h-8ZM64 48h8v8h-8ZM120 48h8v8h-8ZM128 56h8v8h-8ZM32 88h8v8h-8ZM72 96h8v8h-8ZM80 96h8v8h-8ZM104 96h8v8h-8ZM0 112h8v8h-8Z"/>
+      <path fill="#dc6378" d="M8 8h8v8h-8ZM56 16h8v8h-8ZM88 24h8v8h-8ZM88 40h8v8h-8ZM32 48h8v8h-8ZM80 48h8v8h-8ZM112 48h8v8h-8ZM72 56h8v8h-8ZM112 64h8v8h-8ZM80 72h8v8h-8ZM128 72h8v8h-8ZM56 80h8v8h-8ZM72 80h8v8h-8ZM96 80h8v8h-8ZM128 80h8v8h-8ZM88 88h8v8h-8ZM16 104h8v8h-8ZM32 104h8v8h-8ZM8 120h8v8h-8ZM120 120h8v8h-8Z"/>
+      <path fill="#ed8861" d="M0 0h8v8h-8ZM8 0h8v8h-8ZM40 0h8v8h-8ZM56 8h8v8h-8ZM128 8h8v8h-8ZM72 16h8v8h-8ZM112 16h8v8h-8ZM48 24h8v8h-8ZM96 24h8v8h-8ZM120 24h8v8h-8ZM64 32h8v8h-8ZM0 40h8v8h-8ZM16 40h8v8h-8ZM64 40h8v8h-8ZM112 40h8v8h-8ZM8 48h8v8h-8ZM56 48h8v8h-8ZM128 48h8v8h-8ZM24 56h8v8h-8ZM88 56h8v8h-8ZM40 64h8v8h-8ZM128 64h8v8h-8ZM48 72h8v8h-8ZM72 72h8v8h-8ZM120 88h8v8h-8ZM24 104h8v8h-8ZM96 104h8v8h-8ZM40 112h8v8h-8ZM56 112h8v8h-8ZM0 120h8v8h-8ZM128 120h8v8h-8Z"/>
+      <path fill="#ffc761" d="M32 8h8v8h-8ZM96 16h8v8h-8ZM104 16h8v8h-8ZM128 16h8v8h-8ZM0 24h8v8h-8ZM40 32h8v8h-8ZM64 72h8v8h-8ZM40 80h8v8h-8ZM112 80h8v8h-8ZM112 88h8v8h-8ZM48 96h8v8h-8ZM0 104h8v8h-8ZM32 112h8v8h-8ZM16 128h8v8h-8ZM120 128h8v8h-8Z"/>
+      <path fill="#f9e5bd" d="M128 24h8v8h-8ZM96 32h8v8h-8ZM24 40h8v8h-8ZM120 56h8v8h-8ZM24 64h8v8h-8ZM104 64h8v8h-8ZM16 72h8v8h-8ZM88 72h8v8h-8ZM24 80h8v8h-8ZM8 104h8v8h-8ZM40 104h8v8h-8ZM0 128h8v8h-8Z"/>
+      <path fill="#38619c" d="M112 0h8v8h-8ZM16 8h8v8h-8ZM32 16h8v8h-8ZM120 16h8v8h-8ZM32 24h8v8h-8ZM88 64h8v8h-8ZM96 88h8v8h-8ZM8 96h8v8h-8ZM112 112h8v8h-8ZM16 120h8v8h-8ZM96 120h8v8h-8ZM24 128h8v8h-8Z"/>
+      <path fill="#2c485d" d="M24 24h8v8h-8ZM56 32h8v8h-8ZM72 40h8v8h-8ZM16 56h8v8h-8ZM56 64h8v8h-8ZM64 64h8v8h-8ZM0 80h8v8h-8ZM80 88h8v8h-8ZM88 96h8v8h-8ZM96 96h8v8h-8ZM128 96h8v8h-8ZM80 104h8v8h-8ZM72 128h8v8h-8Z"/>
+      <path fill="#76a4c4" d="M16 0h8v8h-8ZM48 0h8v8h-8ZM72 0h8v8h-8ZM72 8h8v8h-8ZM112 8h8v8h-8ZM64 16h8v8h-8ZM8 32h8v8h-8ZM112 32h8v8h-8ZM96 48h8v8h-8ZM56 56h8v8h-8ZM112 56h8v8h-8ZM8 88h8v8h-8ZM48 88h8v8h-8ZM56 96h8v8h-8ZM56 120h8v8h-8ZM112 128h8v8h-8Z"/>
+    </g>
+  </defs>
+
+  <rect id="background" width="1220" height="496" fill="#fff"/>
+
+  <!-- Reverse diffusion -->
+  <g id="reverse" font-size="30" text-anchor="middle">
+    <use xlink:href="#reverse-arrow" transform="translate(190 97)"/>
+    <text x="190" y="39"><tspan font-style="italic">p</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21">0</tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21">1</tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(510 97)"/>
+    <text x="510" y="39"><tspan font-style="italic">p</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan>−1</tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan></tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(710 97)"/>
+    <text x="710" y="39"><tspan font-style="italic">p</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan></tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan>+1</tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(1030 97)"/>
+    <text x="1030" y="39"><tspan font-style="italic">p</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">T</tspan>−1</tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">T</tspan></tspan><tspan dy="-5">)</tspan></text>
+  </g>
+
+  <!-- Latent states -->
+  <g id="states">
+    <g id="nodes" fill="#a3d4ff" stroke="#223748" stroke-width="1.4">
+      <circle cx="90" cy="164" r="55"/>
+      <circle cx="410" cy="164" r="55"/>
+      <circle cx="610" cy="164" r="55"/>
+      <circle cx="810" cy="164" r="55"/>
+      <circle cx="1130" cy="164" r="55"/>
+    </g>
+    <use xlink:href="#ellipsis" x="250" y="185"/>
+    <use xlink:href="#ellipsis" x="970" y="185"/>
+    <g id="state-labels" font-size="44" text-anchor="middle">
+      <text x="90" y="173"><tspan font-style="italic">x</tspan><tspan dx="2.5" dy="7" font-size="29">0</tspan></text>
+      <text x="410" y="173"><tspan font-style="italic">x</tspan><tspan dx="2.5" dy="7" font-size="29"><tspan font-style="italic">t</tspan>−1</tspan></text>
+      <text x="610" y="173"><tspan font-style="italic">x</tspan><tspan dx="2.5" dy="7" font-size="29"><tspan font-style="italic">t</tspan></tspan></text>
+      <text x="810" y="173"><tspan font-style="italic">x</tspan><tspan dx="2.5" dy="7" font-size="29"><tspan font-style="italic">t</tspan>+1</tspan></text>
+      <text x="1130" y="173"><tspan font-style="italic">x</tspan><tspan dx="2.5" dy="7" font-size="29"><tspan font-style="italic">T</tspan></tspan></text>
+    </g>
+  </g>
+
+  <!-- Forward diffusion -->
+  <g id="forward" font-size="30" text-anchor="middle">
+    <use xlink:href="#reverse-arrow" transform="translate(190 231) rotate(180)"/>
+    <text x="190" y="304"><tspan font-style="italic">q</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21">1</tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21">0</tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(510 231) rotate(180)"/>
+    <text x="510" y="304"><tspan font-style="italic">q</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan></tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan>−1</tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(710 231) rotate(180)"/>
+    <text x="710" y="304"><tspan font-style="italic">q</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan>+1</tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">t</tspan></tspan><tspan dy="-5">)</tspan></text>
+    <use xlink:href="#reverse-arrow" transform="translate(1030 231) rotate(180)"/>
+    <text x="1030" y="304"><tspan font-style="italic">q</tspan>(<tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">T</tspan></tspan><tspan dy="-5"> | </tspan><tspan font-style="italic">x</tspan><tspan dx="1.7" dy="5" font-size="21"><tspan font-style="italic">T</tspan>−1</tspan><tspan dy="-5">)</tspan></text>
+  </g>
+
+  <!-- Illustrations aligned with x_0, x_t and x_T -->
+  <g id="examples" transform="translate(0 340)">
+    <g id="natural-image" transform="translate(22 0)">
+      <use xlink:href="#landscape" clip-path="url(#picture-window)"/>
+      <use xlink:href="#picture-frame"/>
+    </g>
+    <g id="noisy-image" transform="translate(542 0)">
+      <g clip-path="url(#picture-window)">
+        <use xlink:href="#landscape"/>
+        <use xlink:href="#mosaic" opacity="0.49"/>
+      </g>
+      <use xlink:href="#picture-frame"/>
+    </g>
+    <g id="pure-noise" transform="translate(1062 0)">
+      <use xlink:href="#mosaic" clip-path="url(#picture-window)"/>
+      <use xlink:href="#picture-frame"/>
+    </g>
+  </g>
+</svg>
+
