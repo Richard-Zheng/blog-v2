@@ -1,12 +1,78 @@
-# DDPM 笔记
+# 生成模型笔记
 
 备忘。
 
 学之前要先复习一下概率论，至少要知道什么是随机变量、概率分布、条件概率、联合概率、边缘概率、期望、方差等基本概念。
 
+假设我们要训练一个能够生成 $256\times256$ RGB 图像的模型。
+
+那么一张图片就可以表示为一个向量
+
+$$
+\boldsymbol{x} \in \mathbb{R}^{256\times256\times3} = \mathbb{R}^{196608}
+$$
+
+所有可能的图片一共有 $256^{196608}$ 张，包括猫、狗、风景以及各种毫无意义的随机噪声。
+
+我们希望学习一个概率分布 $p_\theta(\boldsymbol{x})$，它给每一张可能的图片都分配一个概率。这个概率分布应该尽可能接近真实的图片分布。也就是说对于一张正常的图片它给出的概率应该较高，对于一张随机噪声图片它给出的概率应该较低。
+
+为了区别于我们学习到的概率分布，真实的图片分布记为 $p_{\text{data}}(\boldsymbol{x})$.
+
+注意**学习概率分布**是一个非常宽泛的说法，可以是学习到一个显式的概率密度函数，也可以是学习任何足以刻画这个概率分布的数学对象。
+
+比如我有一个输入是随机变量 $\boldsymbol{z}$，输出是对应的图片 $\boldsymbol{x}$ 的神经网络 $\theta$，可以表示为
+
+$$
+\begin{aligned}
+\boldsymbol{z} &\sim p(\boldsymbol{z}) \\
+\boldsymbol{x} &= G_\theta(\boldsymbol{z})
+\end{aligned}
+$$
+
+那么 $\boldsymbol{x}$ 就自然具有了一个分布 $p_\theta(\boldsymbol{x})$，数学上称为推前分布（Pushforward Distribution）。
+
+$$
+p_\theta=(G_\theta)_\#p(\boldsymbol{z})
+$$
+
+采样足够多次 $\boldsymbol{z}$ 以及 $\boldsymbol{x}$ 我们就能获得 $p_\theta(\boldsymbol{x})$ 的信息。这就算是学习到了一个概率分布 $p_\theta(\boldsymbol{x})$.
+
+
+训练模型的思路是**极大似然估计**：让生成器赋予真实数据 $\boldsymbol{x}_0$ 的概率 $p_\theta(\boldsymbol{x}_0)$ 尽可能大。定义 $\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)$ 为从训练数据中随机采样，训练目标就是最大化
+
+$$\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymbol{x}_0)]$$
+
+不同的学习对象对应了不同的生成式 AI 技术路线。
+
+| 学习的数学对象 | 数学表达 | 代表模型 |
+|---|---|---|
+| 概率密度函数 | $p(\boldsymbol{x})$ | 显式密度模型 |
+| 条件概率分布 | $p(\boldsymbol{x}_i\mid \boldsymbol{x}_{<i})$ | GPT、PixelCNN |
+| 从噪声到数据的映射 | $\boldsymbol{x}=G_\theta(\boldsymbol{z})$ | GAN |
+| 隐变量到数据的条件分布 | $p_\theta(\boldsymbol{x}\mid \boldsymbol{z})$ | VAE |
+| 能量函数 | $E_\theta(\boldsymbol{x})$ | Energy-Based Model |
+| 对数概率密度的梯度 | $\nabla_{\boldsymbol{x}}\log p_t(\boldsymbol{x})$ | Score-based Diffusion (DDPM/DDIM) |
+| 概率分布演化的速度场 | $\boldsymbol{v}_\theta(\boldsymbol{x},t)$ | Flow Matching |
+
+下面具体介绍。
+
+<!-- truncate -->
+
+## VAE
+
+从 VAE 开始引入。
+
+VAE 引入了一个 latent variable $\boldsymbol{z}$，它的分布是标准正态分布 $p(\boldsymbol{z}) = \mathcal{N}(\boldsymbol{z}; 0, \mathbf{I})$，然后学习一个条件概率分布 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 称为 Decoder，它可以把 latent variable $\boldsymbol{z}$ 映射到数据空间 $\boldsymbol{x}$。
+
+先假设我们已经学习到了这个 Decoder. 现在随机采样很多 $\boldsymbol{z}$ 输入 Decoder 得到很多 $\boldsymbol{x}$，只要采样足够多，同一个 $\boldsymbol{x}$ 可能对应多个不同的 $\boldsymbol{z}$，因此我们可以得到**后验分布** $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$，它表示给定一张图片 $\boldsymbol{x}$，它可能对应的 latent variable $\boldsymbol{z}$ 的分布。“后验”代表了一种间接性，他是蕴含在 $p_\theta$ 中的一个分布。
+
+我们再单独训练一个 Encoder $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$ 来近似后验分布 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$
+
+## DDPM
+
 ![](./variational_diffusion_model.svg)
 
-正向过程（从左到右）：逐步加噪，但是“加”这个词有点误导，因为我们不但要提高噪声的强度，同时还要削弱原始图片的强度，只有这样最后一步 $x_T$ 才能接近标准正态分布。
+正向过程（从左到右）：逐步加噪，但是“加”这个词有点误导，因为我们不但要提高噪声的强度，同时还要削弱原始图片的强度，只有这样最后一步 $\boldsymbol{x}_T$ 才能接近标准正态分布。
 
 加噪的公式：
 
@@ -15,8 +81,6 @@ q(\boldsymbol{x}_t|\boldsymbol{x}_{t-1}) = \mathcal{N}(\boldsymbol{x}_t; \sqrt{\
 $$
 
 $\sqrt{\alpha_t}$ 在 `(0, 1)` 区间，这就是在削弱原始图片的强度。为了保证 $\boldsymbol{x}_{t-1}$ 和 $\boldsymbol{x}_t$ 的方差相同 (Variance Preserving)，因此加上方差为 $(1 - \alpha_t)\mathbf{I}$ 的高斯噪声。
-
-<!-- truncate -->
 
 为了方便书写，定义 $\beta_t = 1 - \alpha_t$，于是加噪公式还可以写成：
 
@@ -212,8 +276,16 @@ $$
 
 有三个部分：
 
-1. Prior matching term: $D_{\mathrm{KL}}\left( q(\boldsymbol{x}_T\mid\boldsymbol{x}_0) \,\|\, p(\boldsymbol{x}_T) \right)$ 只要时间步足够多，$q(\boldsymbol{x}_T\mid\boldsymbol{x}_0)$ 就会接近标准正态分布 $p(\boldsymbol{x}_T)$，这个 KL 散度就会很小。没有需要学习的。
+1. Prior matching term: $D_{\mathrm{KL}}\left( q(\boldsymbol{x}_T\mid\boldsymbol{x}_0) \,\|\, p(\boldsymbol{x}_T) \right)$ 只要时间步足够多，$q(\boldsymbol{x}_T\mid\boldsymbol{x}_0)$ 就会接近标准正态分布 $p(\boldsymbol{x}_T)$，这个 KL 散度就会很小。没有可以学习的东西。
 2. Reconstruction term: $-\log p_\theta(\boldsymbol{x}_0\mid\boldsymbol{x}_1)$ 对应最后一步的去噪，实际工程实现中通常不会特殊处理。
-3. Denoising matching term: $\sum_{t=2}^{T} D_{\mathrm{KL}}\left( q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0) \,\|\, p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) \right)$ 这是重点。
+3. Denoising matching term: 这是重点，下面详细说明：
 
-（待续）
+$$
+\sum_{t=2}^{T} D_{\mathrm{KL}}\left( q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0) \,\|\, p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) \right)
+$$
+
+我们上面已经知道 $q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0)$ 是高斯分布，均值 $\tilde{\boldsymbol{\mu}}_t$ 和方差 $\tilde{\beta}_t$ 也都有了。因此 $p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t)$ 也可以设为高斯分布，方差没有需要学习的，直接设为 $q$ 的方差，即 $\tilde{\beta}_t\mathbf{I}$. 重点就在于学习均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$。
+
+$$
+p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) = \mathcal{N}(\boldsymbol{x}_{t-1}; \boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t), \tilde{\beta}_t\mathbf{I})
+$$
