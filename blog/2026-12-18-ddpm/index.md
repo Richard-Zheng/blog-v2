@@ -18,7 +18,7 @@ $$
 
 为了区别于我们学习到的概率分布，真实的图片分布记为 $p_{\text{data}}(\boldsymbol{x})$.
 
-注意**学习概率分布**是一个非常宽泛的说法，可以是学习到一个显式的概率密度函数，也可以是学习任何足以刻画这个概率分布的数学对象。
+“**学习概率分布**”是一个非常宽泛的说法，可以是学习到一个显式的概率密度函数，也可以是学习任何足以刻画这个概率分布的数学对象。
 
 比如我有一个输入是随机变量 $\boldsymbol{z}$，输出是对应的图片 $\boldsymbol{x}$ 的神经网络 $\theta$，可以表示为
 
@@ -60,13 +60,169 @@ $$\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymb
 
 ## VAE
 
-从 VAE 开始引入。
+从 VAE 开始。
 
-VAE 引入了一个 latent variable $\boldsymbol{z}$，它的分布是标准正态分布 $p(\boldsymbol{z}) = \mathcal{N}(\boldsymbol{z}; 0, \mathbf{I})$，然后学习一个条件概率分布 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 称为 Decoder，它可以把 latent variable $\boldsymbol{z}$ 映射到数据空间 $\boldsymbol{x}$。
+VAE 引入了一个隐变量（latent variable）$\boldsymbol{z}$，并假设它服从标准正态分布：
 
-先假设我们已经学习到了这个 Decoder. 现在随机采样很多 $\boldsymbol{z}$ 输入 Decoder 得到很多 $\boldsymbol{x}$，只要采样足够多，同一个 $\boldsymbol{x}$ 可能对应多个不同的 $\boldsymbol{z}$，因此我们可以得到**后验分布** $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$，它表示给定一张图片 $\boldsymbol{x}$，它可能对应的 latent variable $\boldsymbol{z}$ 的分布。“后验”代表了一种间接性，他是蕴含在 $p_\theta$ 中的一个分布。
+$$
+p(\boldsymbol{z})=\mathcal{N}(\boldsymbol{z};\boldsymbol{0},\mathbf{I})
+$$
 
-我们再单独训练一个 Encoder $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$ 来近似后验分布 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$
+然后学习一个条件概率分布 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$，称为 Decoder。它将一个给定的 $\boldsymbol{z}$ 映射到数据空间上的一个概率分布。比如它可以输出表示一个正态分布的 `(均值, 方差)` 的 tuple.
+
+因此，生成一张图片只需要两步：
+
+$$
+\begin{aligned}
+\boldsymbol{z}&\sim p(\boldsymbol{z})\\
+\boldsymbol{x}&\sim p_\theta(\boldsymbol{x}\mid\boldsymbol{z})
+\end{aligned}
+$$
+
+为了训练模型 $\theta$，我们需要计算似然，根据全概率公式
+
+$$
+p_\theta(\boldsymbol{x}) = \int p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z}) d\boldsymbol{z}
+$$
+
+这个积分很难计算，因为 $\boldsymbol{z}$ 的维度非常高（比如 `256*256*3`），而且 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 可能是一个复杂的神经网络。
+
+不过我们可以考虑使用蒙特卡洛方法
+
+$$
+p_\theta(\boldsymbol{x}) \approx \frac{1}{N}\sum_{i=1}^{N} p_\theta(\boldsymbol{x}\mid\boldsymbol{z}_i), \quad \boldsymbol{z}_i \sim p(\boldsymbol{z})
+$$
+
+也就是随机采样很多 $\boldsymbol{z}_i$，计算他们分别生成这张图片的可能性，然后取平均。
+
+但是这样做**效率很低**。
+
+假设 $\boldsymbol{x}$ 是一张特定的橘猫照片。
+
+我们从标准正态分布随机采样 $\boldsymbol{z}$，输入 Decoder：
+
+- 第一个 $\boldsymbol{z}$ 倾向于生成汽车。
+- 第二个 $\boldsymbol{z}$ 倾向于生成山水。
+- 第三个 $\boldsymbol{z}$ 倾向于生成小狗。
+- ……
+
+绝大部分采样得到的 $\boldsymbol{z}$ 对这张橘猫照片的似然贡献都微乎其微。
+
+于是我们自然会想到：
+
+能不能优先采样那些更有可能生成这张橘猫照片的 $\boldsymbol{z}$？
+
+现在我们反过来思考：**假设我们生成了一张图片 $\boldsymbol{x}$，但是忘记了当初采样得到的 $\boldsymbol{z}$，那么这个 $\boldsymbol{z}$ 可能是什么？**
+
+由于不同的 $\boldsymbol{z}$ 都有可能生成同一张图片 $\boldsymbol{x}$，我们可以用一个条件概率分布来描述这些可能性，称为**后验分布（Posterior Distribution）**：
+
+$$
+p_\theta(\boldsymbol{z}\mid\boldsymbol{x})
+=\frac{p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z})}
+{p_\theta(\boldsymbol{x})}
+$$
+
+它恰好正比于我们想计算的上面那个积分中的被积函数
+
+$$
+p_\theta(\boldsymbol{z}\mid\boldsymbol{x})
+\propto
+p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z})
+$$
+
+在观察到 $\boldsymbol{x}$ 之前，我们对 $\boldsymbol{z}$ 的认识由先验分布 $p(\boldsymbol{z})$ 描述。在观察到 $\boldsymbol{x}$ 之后，我们可以利用这一额外信息更新对 $\boldsymbol{z}$ 的认识，得到后验分布 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$。
+
+注意，一旦先验分布和 Decoder 确定，后验分布也就随之确定了。尽管我们没有显式地定义它，但它已经隐含在生成模型之中。
+
+但是计算后验分布需要知道 $p_\theta(\boldsymbol{x})$，我们本就是要计算 $p_\theta(\boldsymbol{x})$，这下又循环回去了。
+
+为了近似这个难以计算的后验分布，VAE 引入了另一个参数化的条件概率分布 $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$，称为 Encoder。专门另取一个字母 $q$ 是为了强调它不自动随 Decoder 的参数 $\theta$ 变化，与后验分布不同。
+
+现在可以贯彻我们刚才说的“优先采样那些更有可能生成这张橘猫照片的 $\boldsymbol{z}$”的技巧。由于 $\log p_\theta(\boldsymbol{x})$ 中没有 $\boldsymbol{z}$，我们可以直接在外面套一层期望：
+
+$$
+\begin{aligned}
+\log p_\theta(\boldsymbol{x})
+&= \mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}
+\left[\log p_\theta(\boldsymbol{x}) \right] \\
+&= \mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}
+\left[\log \frac{p_\theta(\boldsymbol{x},\boldsymbol{z})}{p_\theta(\boldsymbol{z}\mid\boldsymbol{x})} \right]
+\end{aligned}
+$$
+
+直观理解一下：假如我们想计算橘猫照片 $\boldsymbol{x}$ 的似然 $p_\theta(\boldsymbol{x})$，现在我们只需要优先考虑更有可能得到橘猫照片的那些 $\boldsymbol{z}$，然后计算这些 $\boldsymbol{z}$ 对似然的贡献。
+
+分子分母同乘 $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$，再拆开就会得到
+
+$$
+\begin{aligned}
+\log p_\theta(\boldsymbol{x})
+&= \mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}
+\left[\log \frac{p_\theta(\boldsymbol{x},\boldsymbol{z})}{q_\phi(\boldsymbol{z}\mid\boldsymbol{x})} \right]
++ \mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}
+\left[\log \frac{q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}{p_\theta(\boldsymbol{z}\mid\boldsymbol{x})} \right] \\
+&= \underbrace{\mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}\left[\log \frac{p_\theta(\boldsymbol{x},\boldsymbol{z})}{q_\phi(\boldsymbol{z}\mid\boldsymbol{x})} \right]}_{\text{Evidence Lower Bound (ELBO)}}
++ D_{\mathrm{KL}}\left(q_\phi(\boldsymbol{z}\mid\boldsymbol{x}) \| p_\theta(\boldsymbol{z}\mid\boldsymbol{x})\right)
+\end{aligned}
+$$
+
+可以看出当 $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$ 完美符合 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$ 时，KL 散度为 0，ELBO 就等于 $\log p_\theta(\boldsymbol{x})$，也就是我们想要最大化的目标。实际上也确实如此，因为 ELBO 就只是把分母的 $p_\theta$ 换成了 $q_\phi$ 而已。
+
+由于 KL 散度总是非负的，因此 ELBO 是 Evidence $\log p_\theta(\boldsymbol{x})$ 的下界。
+
+$$
+\mathrm{ELBO}(\theta,\phi;\boldsymbol{x})
+=
+\log p_\theta(\boldsymbol{x})
+-
+D_{\mathrm{KL}}(q_\phi(\boldsymbol{z}\mid\boldsymbol{x})\|p_\theta(\boldsymbol{z}\mid\boldsymbol{x}))
+$$
+
+移项后可以看出，当我们最大化 ELBO 时，要么是在增大似然，要么是在减小 KL 散度也即让 Encoder 接近后验分布。因此只需最大化 ELBO 就可以同时训练 Encoder 和 Decoder。
+
+把 $p_\theta(\boldsymbol{x},\boldsymbol{z})$ 展开成 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z})$，拆开
+
+$$
+\begin{aligned}
+\text{ELBO} &= \mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}\left[\log \frac{p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z})}{q_\phi(\boldsymbol{z}\mid\boldsymbol{x})} \right] \\
+&= \underbrace{\mathbb{E}_{\boldsymbol{z}\sim q_\phi(\boldsymbol{z}\mid\boldsymbol{x})}\left[\log p_\theta(\boldsymbol{x}\mid\boldsymbol{z}) \right]}_{\text{Reconstruction term}}
+- \underbrace{D_{\mathrm{KL}}\left(q_\phi(\boldsymbol{z}\mid\boldsymbol{x}) \| p(\boldsymbol{z})\right)}_{\text{Regularization term}}
+\end{aligned}
+$$
+
+重建项 (Reconstruction term) 鼓励编码器找到能解释这张图的 $\boldsymbol{z}$，也鼓励解码器根据这些 $\boldsymbol{z}$ 还原图片。对应了前面全概率公式推出的那个积分。
+
+先验约束 (Regularization term) 则让编码器为偏离先验付出代价。直观地说，如果编码器把每张图都藏到标准正态分布几乎抽不到的地方，训练时即使能重建，生成时也很难再找到它们。
+
+### 训练代码
+
+Encoder 输出对角高斯分布的均值 $\boldsymbol{\mu}$ 和各维的对数方差 $\log \sigma^2$。我们采样一个标准正态噪声 $\boldsymbol{\epsilon}$，用 $\boldsymbol{z}=\boldsymbol{\mu}+\boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$ 得到样本。这样，梯度就能沿着 $\boldsymbol{\mu}$ 和 $\boldsymbol{\sigma}$ 传回编码器。这叫重参数化技巧。
+
+此时 Regularization term 有现成的公式，求和遍历隐变量的各个维度。
+
+$$
+D_{\mathrm{KL}}\!\left(q_\phi(\boldsymbol{z}\mid\boldsymbol{x})\,\|\,p(\boldsymbol{z})\right)
+=\frac12\sum_j\left(\mu_j^2+\sigma_j^2-1-\log\sigma_j^2\right).
+$$
+
+Decoder 输出高斯分布的均值，协方差固定为 $\mathbf{I}$. 省去常数后，负对数似然就是均方误差的一半。
+
+对于训练数据中的每张图 `x`，抽一个 `z` 估计 Reconstruction term，再加上 Regularization term `kl`，得到 `loss` 可以用来同时更新 Encoder 和 Decoder.
+
+```python
+mu, logvar = encoder(x)   # [batch, latent_dim]
+std = (0.5 * logvar).exp()
+z = mu + std * torch.randn_like(std)
+x_mean = decoder(z)
+
+recon = 0.5 * (x - x_mean).square().flatten(1).sum(1)
+kl = 0.5 * (mu.square() + logvar.exp() - 1 - logvar).sum(1)
+loss = (recon + kl).mean()
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()
+```
 
 ## DDPM
 
