@@ -2,6 +2,8 @@
 
 备忘。
 
+> [Hank Green](https://www.youtube.com/watch?v=oEV31MF4S8Q) 说学一个知识的时候可以假装自己就是它的发明者/发现者，然后自己理清楚自己是怎么发现这个东西的。本文力求达到这种效果。
+
 学之前要先复习一下概率论，至少要知道什么是随机变量、概率分布、条件概率、联合概率、边缘概率、期望、方差等基本概念。
 
 假设我们要训练一个能够生成 $256\times256$ RGB 图像的模型。
@@ -16,7 +18,7 @@ $$
 
 我们希望学习一个概率分布 $p_\theta(\boldsymbol{x})$，它给每一张可能的图片都分配一个概率。这个概率分布应该尽可能接近真实的图片分布。也就是说对于一张正常的图片它给出的概率应该较高，对于一张随机噪声图片它给出的概率应该较低。
 
-为了区别于我们学习到的概率分布，真实的图片分布记为 $p_{\text{data}}(\boldsymbol{x})$.
+为了区别于我们学习到的概率分布 $p_\theta(\boldsymbol{x})$，真实的图片分布记为 $p_{\text{data}}(\boldsymbol{x})$.
 
 “**学习概率分布**”是一个非常宽泛的说法，可以是学习到一个显式的概率密度函数，也可以是学习任何足以刻画这个概率分布的数学对象。
 
@@ -37,8 +39,9 @@ $$
 
 采样足够多次 $\boldsymbol{z}$ 以及 $\boldsymbol{x}$ 我们就能获得 $p_\theta(\boldsymbol{x})$ 的信息。这就算是学习到了一个概率分布 $p_\theta(\boldsymbol{x})$.
 
+<!-- truncate -->
 
-训练模型的思路是**极大似然估计**：让生成器赋予真实数据 $\boldsymbol{x}_0$ 的概率 $p_\theta(\boldsymbol{x}_0)$ 尽可能大。定义 $\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)$ 为从训练数据中随机采样，训练目标就是最大化
+训练 $\theta$ 的思路是**极大似然估计**：让生成器赋予真实数据 $\boldsymbol{x}_0$ 的概率 $p_\theta(\boldsymbol{x}_0)$ 尽可能大。定义 $\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)$ 为从训练数据中随机采样，训练目标就是最大化
 
 $$\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymbol{x}_0)]$$
 
@@ -55,8 +58,6 @@ $$\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymb
 | 概率分布演化的速度场 | $\boldsymbol{v}_\theta(\boldsymbol{x},t)$ | Flow Matching |
 
 下面具体介绍。
-
-<!-- truncate -->
 
 ## VAE
 
@@ -196,7 +197,7 @@ $$
 
 ### 训练代码
 
-Encoder 输出对角高斯分布的均值 $\boldsymbol{\mu}$ 和各维的对数方差 $\log \sigma^2$。我们采样一个标准正态噪声 $\boldsymbol{\epsilon}$，用 $\boldsymbol{z}=\boldsymbol{\mu}+\boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$ 得到样本。这样，梯度就能沿着 $\boldsymbol{\mu}$ 和 $\boldsymbol{\sigma}$ 传回编码器。这叫重参数化技巧。
+Encoder $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$ 网络输出对角高斯分布的均值 $\boldsymbol{\mu}$ 和各维的对数方差 $\log \sigma^2$。我们采样一个标准正态噪声 $\boldsymbol{\epsilon}$，用 $\boldsymbol{z}=\boldsymbol{\mu}+\boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$ 得到样本。这样，梯度就能沿着 $\boldsymbol{\mu}$ 和 $\boldsymbol{\sigma}$ 传回编码器。这叫重参数化技巧。
 
 此时 Regularization term 有现成的公式，求和遍历隐变量的各个维度。
 
@@ -205,7 +206,7 @@ D_{\mathrm{KL}}\!\left(q_\phi(\boldsymbol{z}\mid\boldsymbol{x})\,\|\,p(\boldsymb
 =\frac12\sum_j\left(\mu_j^2+\sigma_j^2-1-\log\sigma_j^2\right).
 $$
 
-Decoder 输出高斯分布的均值，协方差固定为 $\mathbf{I}$. 省去常数后，负对数似然就是均方误差的一半。
+Decoder $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 网络输出球形高斯分布的均值，协方差固定为 $\mathbf{I}$. 省去常数后，负对数似然就是均方误差的一半。
 
 对于训练数据中的每张图 `x`，抽一个 `z` 估计 Reconstruction term，再加上 Regularization term `kl`，得到 `loss` 可以用来同时更新 Encoder 和 Decoder.
 
@@ -236,7 +237,9 @@ $$
 q(\boldsymbol{x}_t|\boldsymbol{x}_{t-1}) = \mathcal{N}(\boldsymbol{x}_t; \sqrt{\alpha_t}\boldsymbol{x}_{t-1}, (1 - \alpha_t)\mathbf{I})
 $$
 
-$\sqrt{\alpha_t}$ 在 `(0, 1)` 区间，这就是在削弱原始图片的强度。为了保证 $\boldsymbol{x}_{t-1}$ 和 $\boldsymbol{x}_t$ 的方差相同 (Variance Preserving)，因此加上方差为 $(1 - \alpha_t)\mathbf{I}$ 的高斯噪声。
+$\sqrt{\alpha_t}$ 在 `(0, 1)` 区间，这就是在削弱原始图片的强度。为了保证 $\boldsymbol{x}_{t-1}$ 和 $\boldsymbol{x}_t$ 的协方差相同 (Variance Preserving)，因此加上方差为 $(1 - \alpha_t)\mathbf{I}$ 的高斯噪声。
+
+不过要保持协方差相同，输入的协方差也需要是 $\mathbf{I}$，实际中 DDPM 一般和 VAE 配合使用，输入会先经过 Encoder, 满足协方差为 $\mathbf{I}$ 的条件。
 
 为了方便书写，定义 $\beta_t = 1 - \alpha_t$，于是加噪公式还可以写成：
 
@@ -315,7 +318,7 @@ $$
 
 2. 从 $\boldsymbol{x}_t$ 倒推回去：因为 $\boldsymbol{x}_t = \sqrt{\alpha_t}\boldsymbol{x}_{t-1} + \sqrt{\beta_t}\boldsymbol{\epsilon}$，把式子除以 $\sqrt{\alpha_t}$ 反解出 $\boldsymbol{x}_{t-1}$ 的观测值 $\frac{\boldsymbol{x}_t}{\sqrt{\alpha_t}}$，它的方差是 $\sigma_2^2 = \frac{\beta_t}{\alpha_t}$.
 
-在统计学里，用两个独立的高斯观测去估计同一个量，**总精度（方差的倒数）等于两个精度直接相加**（就像并联电阻 $\frac{1}{R} = \frac{1}{R_1} + \frac{1}{R_2}$）：
+在统计学里，用两个独立（不过这里并不独立）的高斯观测去估计同一个量，**总精度（方差的倒数）等于两个精度直接相加**（就像并联电阻 $\frac{1}{R} = \frac{1}{R_1} + \frac{1}{R_2}$）：
 
 $$
 \frac{1}{\tilde{\beta}_t} = \frac{1}{\sigma_1^2} + \frac{1}{\sigma_2^2} = \frac{1}{1 - \bar{\alpha}_{t-1}} + \frac{\alpha_t}{\beta_t} = \frac{\beta_t + \alpha_t - \bar{\alpha}_t}{(1 - \bar{\alpha}_{t-1})\beta_t} = \frac{1 - \bar{\alpha}_t}{(1 - \bar{\alpha}_{t-1})\beta_t}
@@ -364,7 +367,9 @@ $$
 
 训练模型的终极目标是**极大似然估计**：让生成器赋予真实数据 $x_0$ 的概率 $p_\theta(x_0)$ 尽可能大，等价于最大化：
 
-$$\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymbol{x}_0)]$$
+$$
+\mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymbol{x}_0)]
+$$
 
 需要计算 $\log p(\boldsymbol{x})$:
 
@@ -440,7 +445,9 @@ $$
 \sum_{t=2}^{T} D_{\mathrm{KL}}\left( q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0) \,\|\, p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) \right)
 $$
 
-我们上面已经知道 $q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0)$ 是高斯分布，均值 $\tilde{\boldsymbol{\mu}}_t$ 和方差 $\tilde{\beta}_t$ 也都有了。因此 $p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t)$ 也可以设为高斯分布，方差没有需要学习的，直接设为 $q$ 的方差，即 $\tilde{\beta}_t\mathbf{I}$. 重点就在于学习均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$。
+我们上面已经知道 $q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0)$ 是高斯分布，均值 $\tilde{\boldsymbol{\mu}}_t$ 和方差 $\tilde{\beta}_t$ 也都有了。因此 $p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t)$ 也可以设为高斯分布，方差不需要学习，可以直接设为 $q$ 的方差，即 $\tilde{\beta}_t\mathbf{I}$.（也有选择学习反向方差的 Improved DDPM）
+
+重点就在于学习均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$。
 
 $$
 p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) = \mathcal{N}(\boldsymbol{x}_{t-1}; \boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t), \tilde{\beta}_t\mathbf{I})
