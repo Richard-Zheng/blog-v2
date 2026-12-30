@@ -69,7 +69,11 @@ $$
 p(\boldsymbol{z})=\mathcal{N}(\boldsymbol{z};\boldsymbol{0},\mathbf{I})
 $$
 
-然后学习一个条件概率分布 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$，称为 Decoder。它将一个给定的 $\boldsymbol{z}$ 映射到数据空间上的一个概率分布。比如它可以输出表示一个正态分布的 `(均值, 方差)` 的 tuple.
+然后学习一个条件概率分布 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$，称为 Decoder。在 VAE 里我们用最简单粗暴的做法，假设它是一个均值由 Decoder 网络输出、协方差矩阵为常数对角阵的高斯分布：
+
+$$
+p_\theta(\boldsymbol{x}\mid\boldsymbol{z}) = \mathcal{N}(\boldsymbol{x}; \hat{\boldsymbol{x}}_\theta(\boldsymbol{z}), \sigma^2 \mathbf{I})
+$$
 
 因此，生成一张图片只需要两步：
 
@@ -86,7 +90,7 @@ $$
 p_\theta(\boldsymbol{x}) = \int p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z}) d\boldsymbol{z}
 $$
 
-这个积分很难计算，因为 $\boldsymbol{z}$ 的维度非常高（比如 `256*256*3`），而且 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 可能是一个复杂的神经网络。
+这个积分很难计算，因为 $\boldsymbol{z}$ 的维度非常高（一张图片的维度可能是 `256*256*3`，$\boldsymbol{z}$ 怎么也得有几十上百维），而且 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})$ 可能是一个复杂的神经网络。
 
 不过我们可以考虑使用蒙特卡洛方法
 
@@ -133,11 +137,13 @@ $$
 
 在观察到 $\boldsymbol{x}$ 之前，我们对 $\boldsymbol{z}$ 的认识由先验分布 $p(\boldsymbol{z})$ 描述。在观察到 $\boldsymbol{x}$ 之后，我们可以利用这一额外信息更新对 $\boldsymbol{z}$ 的认识，得到后验分布 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$。
 
-注意，一旦先验分布和 Decoder 确定，后验分布也就随之确定了。尽管我们没有显式地定义它，但它已经隐含在生成模型之中。
+注意，一旦先验分布 $p(\boldsymbol{z})$ 和 Decoder $\theta$ 确定，后验分布  $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$ 也就随之确定了。尽管我们没有显式地定义它，但它已经隐含在生成模型之中。
 
 但是计算后验分布需要知道 $p_\theta(\boldsymbol{x})$，我们本就是要计算 $p_\theta(\boldsymbol{x})$，这下又循环回去了。
 
-为了近似这个难以计算的后验分布，VAE 引入了另一个参数化的条件概率分布 $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$，称为 Encoder。专门另取一个字母 $q$ 是为了强调它不自动随 Decoder 的参数 $\theta$ 变化，与后验分布不同。
+### 变分推断
+
+为了近似这个难以计算的后验分布，VAE 使用了**变分推断**的方法：引入了另一个参数化的条件概率分布 $q_\phi(\boldsymbol{z}\mid\boldsymbol{x})$，称为 Encoder，用于近似后验分布。专门另取一个字母 $q$ 是为了强调它是真实后验分布 $p_\theta(\boldsymbol{z}\mid\boldsymbol{x})$ 的“替身”。
 
 现在可以贯彻我们刚才说的“优先采样那些更有可能生成这张橘猫照片的 $\boldsymbol{z}$”的技巧。由于 $\log p_\theta(\boldsymbol{x})$ 中没有 $\boldsymbol{z}$，我们可以直接在外面套一层期望：
 
@@ -179,7 +185,7 @@ $$
 D_{\mathrm{KL}}(q_\phi(\boldsymbol{z}\mid\boldsymbol{x})\|p_\theta(\boldsymbol{z}\mid\boldsymbol{x}))
 $$
 
-移项后可以看出，当我们最大化 ELBO 时，要么是在增大似然，要么是在减小 KL 散度也即让 Encoder 接近后验分布。因此只需最大化 ELBO 就可以同时训练 Encoder 和 Decoder。
+移项后可以看出，当我们最大化 ELBO 时，要么是在增大似然，要么是在减小 KL 散度，也即让 Encoder 接近后验分布，这正是变分推断的目标。因此只需最大化 ELBO 就可以同时训练 Encoder 和 Decoder。
 
 把 $p_\theta(\boldsymbol{x},\boldsymbol{z})$ 展开成 $p_\theta(\boldsymbol{x}\mid\boldsymbol{z})p(\boldsymbol{z})$，拆开
 
@@ -191,9 +197,9 @@ $$
 \end{aligned}
 $$
 
-重建项 (Reconstruction term) 鼓励编码器找到能解释这张图的 $\boldsymbol{z}$，也鼓励解码器根据这些 $\boldsymbol{z}$ 还原图片。对应了前面全概率公式推出的那个积分。
+重建项 (Reconstruction term) 鼓励 Decoder 找到能解释这张图的 $\boldsymbol{z}$，也鼓励解码器根据这些 $\boldsymbol{z}$ 还原图片。对应了前面全概率公式推出的那个积分。
 
-先验约束 (Regularization term) 则让编码器为偏离先验付出代价。直观地说，如果编码器把每张图都藏到标准正态分布几乎抽不到的地方，训练时即使能重建，生成时也很难再找到它们。
+正则项 (Regularization term) 则让 Encoder 为偏离先验付出代价。直观地说，如果 Encoder 把每张图都藏到标准正态分布几乎抽不到的地方，训练时即使能重建，生成时也很难再找到它们。
 
 ### 训练代码
 
@@ -272,19 +278,19 @@ $$
 又因为每次都是加的高斯噪声，高斯噪声加上高斯噪声还是高斯噪声。可以直接写出从 $\boldsymbol{x}_0$ 到任意中间时刻 $\boldsymbol{x}_t$ 的公式，略过推导，结果是：
 
 $$
-\boldsymbol{x}_t = \sqrt{\overline{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \overline{\alpha}_t}\boldsymbol{\epsilon}, \quad \boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})
+\boldsymbol{x}_t = \sqrt{\bar{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}, \quad \boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})
 $$
 
 其中
 
 $$
-\overline{\alpha}_t = \prod_{s=1}^{t} \alpha_s
+\bar{\alpha}_t = \prod_{s=1}^{t} \alpha_s
 $$
 
 对于 $t-1$ 时刻
 
 $$
-\boldsymbol{x}_{t-1} = \sqrt{\overline{\alpha}_{t-1}}\boldsymbol{x}_0 + \sqrt{1 - \overline{\alpha}_{t-1}}\boldsymbol{\epsilon}, \quad \boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})
+\boldsymbol{x}_{t-1} = \sqrt{\bar{\alpha}_{t-1}}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_{t-1}}\boldsymbol{\epsilon}, \quad \boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})
 $$
 
 已知 $\boldsymbol{x}_{t-1}$，求 $\boldsymbol{x}_t$ 的分布很简单，上面第一条公式就是。
@@ -382,13 +388,13 @@ $$
 \end{aligned}
 $$
 
-最后一行使用了琴生不等式（Jensen's Inequality）。把最后一行的右边的**负数**作为 Loss.
+最后一行使用了琴生不等式（Jensen's Inequality）。把最后一行取负数作为 Loss.
 
 $$
 \mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}[\log p_\theta(\boldsymbol{x}_0)] \geq \mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)}\left[ \mathbb{E}_{q(\boldsymbol{x}_{1:T}|\boldsymbol{x}_0)} \left[ \log \frac{p_\theta(\boldsymbol{x}_{0:T})}{q(\boldsymbol{x}_{1:T}|\boldsymbol{x}_0)} \right] \right] = -L
 $$
 
-两层期望合并成对整个轨迹 $\boldsymbol{x}_{0:T} \sim q(\boldsymbol{x}_{0:T})$ 的期望，简记为 $\mathbb{E}_q$，就得到：
+两层期望合并，成为对整个轨迹 $\boldsymbol{x}_{0:T} \sim q(\boldsymbol{x}_{0:T})$ 的期望，简记为 $\mathbb{E}_q$，就得到：
 
 $$
 \begin{aligned}
@@ -441,14 +447,91 @@ $$
 2. Reconstruction term: $-\log p_\theta(\boldsymbol{x}_0\mid\boldsymbol{x}_1)$ 对应最后一步的去噪，实际工程实现中通常不会特殊处理。
 3. Denoising matching term: 这是重点，下面详细说明：
 
-$$
-\sum_{t=2}^{T} D_{\mathrm{KL}}\left( q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0) \,\|\, p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) \right)
-$$
-
-我们上面已经知道 $q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0)$ 是高斯分布，均值 $\tilde{\boldsymbol{\mu}}_t$ 和方差 $\tilde{\beta}_t$ 也都有了。因此 $p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t)$ 也可以设为高斯分布，方差不需要学习，可以直接设为 $q$ 的方差，即 $\tilde{\beta}_t\mathbf{I}$.（也有选择学习反向方差的 Improved DDPM）
-
-重点就在于学习均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$。
+首先把每个时间步对应的项拆出来：
 
 $$
-p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) = \mathcal{N}(\boldsymbol{x}_{t-1}; \boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t), \tilde{\beta}_t\mathbf{I})
+L_{t-1} = D_{\mathrm{KL}}\left( q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0) \,\|\, p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) \right)
 $$
+
+我们已经知道 $q(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t,\boldsymbol{x}_0)$ 是高斯分布，均值 $\tilde{\boldsymbol{\mu}}_t$ 和方差 $\tilde{\beta}_t$ 也都有了。因此 $p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t)$ 也可以设为高斯分布，方差不需要学习，可以直接设为 $q$ 的方差，即 $\tilde{\beta}_t\mathbf{I}$. 重点就在于学习均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$.
+
+$$
+\begin{aligned}
+q(\boldsymbol{x}_{t-1}|\boldsymbol{x}_t, \boldsymbol{x}_0) &= \mathcal{N}(\boldsymbol{x}_{t-1}; \tilde{\boldsymbol{\mu}}_{t}(\boldsymbol{x}_t, \boldsymbol{x}_0), \tilde{\beta}_t\mathbf{I}) \\
+p_\theta(\boldsymbol{x}_{t-1}\mid\boldsymbol{x}_t) &= \mathcal{N}(\boldsymbol{x}_{t-1}; \boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t), \tilde{\beta}_t\mathbf{I})
+\end{aligned}
+$$
+
+这两个协方差矩阵完全相同（都是 $\tilde{\beta}_t\mathbf{I}$）的高斯分布，其 KL 散度公式非常简洁，为均值之间的加权 L2 距离：
+
+$$
+L_{t-1} =  \frac{1}{2\sigma_t^2} \left\| \tilde{\boldsymbol{\mu}}_t(\boldsymbol{x}_t, \boldsymbol{x}_0) - \boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t) \right\|^2
+$$
+
+（注：如果把反向过程的方差设为其他固定常数 $\sigma_t^2\mathbf{I}$，比如原论文里也尝试过的 $\beta_t\mathbf{I}$，KL 散度后面会多出一个只与方差和维度有关的常数项 $C$。由于 $C$ 不含可学习参数 $\theta$，优化时直接忽略即可。）
+
+接下来把我们想要把前面推出来的 $\tilde{\boldsymbol{\mu}}_t(\boldsymbol{x}_t, \boldsymbol{\epsilon}')$ 代入。也就是这个
+
+$$
+\tilde{\boldsymbol{\mu}}_t(\boldsymbol{x}_t, \boldsymbol{\epsilon}') = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}' \right)
+$$
+
+在外层的期望 $\mathbb{E}_q$ 下，通过重参数化可以把对 $(\boldsymbol{x}_0, \boldsymbol{x}_t)$ 的采样改写为对原图 $\boldsymbol{x}_0$ 和标准高斯噪声 $\boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})$ 的采样，此时 $\boldsymbol{x}_t = \sqrt{\bar{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}$，前面的确定向量 $\boldsymbol{\epsilon}'$ 对应的就是这里采样出来的 $\boldsymbol{\epsilon}$：
+
+$$
+\tilde{\boldsymbol{\mu}}_t(\boldsymbol{x}_t, \boldsymbol{\epsilon}) = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon} \right)
+$$
+
+观察这个式子：无论是训练还是推理，带噪图片 $\boldsymbol{x}_t$ 本身就是神经网络的输入（已知量），唯一未知的就是混在里面的噪声 $\boldsymbol{\epsilon}$.
+
+既然如此，与其让神经网络从头拟合整个均值 $\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t)$，不如直接把 $\boldsymbol{\mu}_\theta$ 参数化成和 $\tilde{\boldsymbol{\mu}}_t$ 完全一致的形式，只让网络去预测其中的噪声 $\boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t)$：
+
+$$
+\boldsymbol{\mu}_\theta(\boldsymbol{x}_t, t) = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) \right)
+$$
+
+把上面两式同时代入 $\mathbb{E}_q[L_{t-1}]$，两边的 $\boldsymbol{x}_t$ 恰好相减消掉，只剩下真实噪声与预测噪声的误差：
+
+$$
+\begin{aligned} \mathbb{E}_q[L_{t-1}] &= \mathbb{E}_{\boldsymbol{x}_0, \boldsymbol{\epsilon}} \left[ \frac{1}{2\tilde{\beta}_t} \left\Vert{} \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon} \right) - \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) \right) \right\Vert{}^2 \right] \\ &= \mathbb{E}_{\boldsymbol{x}_0, \boldsymbol{\epsilon}} \left[ \frac{\beta_t^2}{2\tilde{\beta}_t \alpha_t (1 - \bar{\alpha}_t)} \left\Vert{} \boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta\left(\sqrt{\bar{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}, t\right) \right\Vert{}^2 \right] \end{aligned}
+$$
+
+到这里已经非常接近最终的训练目标了，只剩下前面那一项随时间步 $t$ 变化的权重系数 $\frac{\beta_t^2}{2\tilde{\beta}_t \alpha_t (1 - \bar{\alpha}_t)}$.
+
+DDPM 论文通过实验发现：直接把这个系数丢掉，不仅实现更简单，生成图像的质量反而比保留原始权重时更好。
+
+直观原因在于不同时间步的难度分配：当 $t$ 很小时（图片只加了一点点噪声），原公式里的系数非常大，导致模型把大量容量花在相对容易的微小细节去噪上；去掉系数后，相当于压低了小 $t$ 时的权重，让网络更加专注于大 $t$ 时困难的、决定图像整体结构的去噪任务。此外，实际训练时不需要每次都把 $t = 2 \dots T$ 全部求和算一遍，而是随机均匀采样一个时间步 $t \sim \text{Uniform}(\{1, \dots, T\})$. 这样也顺便把 $t=1$ 对应的 Reconstruction term 统一了进来。于是得到 DDPM 最终的简化损失函数：
+
+$$
+L_{\text{simple}}(\theta) = \mathbb{E}_{t, \boldsymbol{x}_0, \boldsymbol{\epsilon}} \left[ \left\Vert{} \boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta\left(\sqrt{\bar{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}, t\right) \right\Vert{}^2 \right]
+$$
+
+经过一大串变分下界与贝叶斯推导，最终落地的训练目标出奇地简洁：随机选一步 $t$ 加噪，让神经网络预测刚才加进去的高斯噪声，计算 MSE 即可。
+
+### 代码实现
+
+先放伪代码：
+
+**训练过程（Training）**
+
+1. 从数据集中采样一张原图 $\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0)$。
+2. 随机均匀采样一个时间步 $t \sim \text{Uniform}(\{1, \dots, T\})$。
+3. 采样标准高斯噪声 $\boldsymbol{\epsilon} \sim \mathcal{N}(0, \mathbf{I})$。
+4. 利用闭式公式一步加噪得到 $\boldsymbol{x}_t = \sqrt{\bar{\alpha}_t}\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}$。
+5. 将 $(\boldsymbol{x}_t, t)$ 输入网络得到预测噪声 $\boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t)$，对 $\Vert{}\boldsymbol{\epsilon} - \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t)\Vert{}^2$ 求梯度并更新参数 $\theta$。
+6. 重复上述步骤直至收敛。
+
+**采样 / 生成过程（Sampling）**
+
+1. 从标准正态分布采样纯噪声 $\boldsymbol{x}_T \sim \mathcal{N}(0, \mathbf{I})$。
+2. 从 $t = T$ 倒序循环到 $1$：
+* 若 $t > 1$，采样随机噪声 $\boldsymbol{z} \sim \mathcal{N}(0, \mathbf{I})$；若 $t = 1$，令 $\boldsymbol{z} = \mathbf{0}$（最后一步直接输出均值，不再注入随机噪声污染最终图像）。
+* 利用网络预测的噪声算出反向分布均值，并用重参数化采样出上一步状态：
+
+$$
+\boldsymbol{x}_{t-1} = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) \right) + \sigma_t \boldsymbol{z}
+$$
+
+（其中标准差 $\sigma_t$ 取 $\sqrt{\tilde{\beta}_t}$ 或 $\sqrt{\beta_t}$，论文实验表明两者在效果上非常接近。）
+
+3. 循环结束后输出 $\boldsymbol{x}_0$，即生成的图片。
