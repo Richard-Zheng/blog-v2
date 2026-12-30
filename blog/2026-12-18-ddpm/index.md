@@ -324,7 +324,7 @@ $$
 
 2. 从 $\boldsymbol{x}_t$ 倒推回去：因为 $\boldsymbol{x}_t = \sqrt{\alpha_t}\boldsymbol{x}_{t-1} + \sqrt{\beta_t}\boldsymbol{\epsilon}$，把式子除以 $\sqrt{\alpha_t}$ 反解出 $\boldsymbol{x}_{t-1}$ 的观测值 $\frac{\boldsymbol{x}_t}{\sqrt{\alpha_t}}$，它的方差是 $\sigma_2^2 = \frac{\beta_t}{\alpha_t}$.
 
-在统计学里，用两个独立（不过这里并不独立）的高斯观测去估计同一个量，**总精度（方差的倒数）等于两个精度直接相加**（就像并联电阻 $\frac{1}{R} = \frac{1}{R_1} + \frac{1}{R_2}$）：
+在统计学里，用两个独立的高斯观测去估计同一个量，**总精度（方差的倒数）等于两个精度直接相加**（就像并联电阻 $\frac{1}{R} = \frac{1}{R_1} + \frac{1}{R_2}$）：
 
 $$
 \frac{1}{\tilde{\beta}_t} = \frac{1}{\sigma_1^2} + \frac{1}{\sigma_2^2} = \frac{1}{1 - \bar{\alpha}_{t-1}} + \frac{\alpha_t}{\beta_t} = \frac{\beta_t + \alpha_t - \bar{\alpha}_t}{(1 - \bar{\alpha}_{t-1})\beta_t} = \frac{1 - \bar{\alpha}_t}{(1 - \bar{\alpha}_{t-1})\beta_t}
@@ -365,7 +365,7 @@ $$
 \tilde{\boldsymbol{\mu}}_t(\boldsymbol{x}_t, \boldsymbol{\epsilon}') = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}' \right)
 $$
 
-可以看到首先对 $\boldsymbol{x}_t$ 减去了 $t-1$ 到 $t$ 加入的噪声方差与总噪声方差之比的高斯噪声，然后再除以 $\sqrt{\alpha_t}$ 把前向缩小原始信号的比例还原回去。这个式子更好理解，且符合神经网络预测噪声的训练目标，所以实际中一般都用它。
+可以看到首先对 $\boldsymbol{x}_t$ 减去了 $t-1$ 到 $t$ 加入的噪声方差与总噪声方差之比的高斯噪声，然后再除以 $\sqrt{\alpha_t}$ 把前向缩小原始信号的比例还原回去（记住 $\tilde{\boldsymbol{\mu}}_t$ 是对 $\boldsymbol{x}_{t-1}$ 的均值的估计）。这个式子更好理解，且符合神经网络预测噪声的训练目标，所以实际中一般都用它。
 
 有了这些准备工作，现在考虑训练 Loss.
 
@@ -508,7 +508,7 @@ $$
 
 经过一大串变分下界与贝叶斯推导，最终落地的训练目标出奇地简洁：随机选一步 $t$ 加噪，让神经网络预测刚才加进去的高斯噪声，计算 MSE 即可。
 
-### 代码实现
+### 实现
 
 先放伪代码：
 
@@ -526,12 +526,101 @@ $$
 1. 从标准正态分布采样纯噪声 $\boldsymbol{x}_T \sim \mathcal{N}(0, \mathbf{I})$。
 2. 从 $t = T$ 倒序循环到 $1$：
 * 若 $t > 1$，采样随机噪声 $\boldsymbol{z} \sim \mathcal{N}(0, \mathbf{I})$；若 $t = 1$，令 $\boldsymbol{z} = \mathbf{0}$（最后一步直接输出均值，不再注入随机噪声污染最终图像）。
-* 利用网络预测的噪声算出反向分布均值，并用重参数化采样出上一步状态：
+* 利用网络预测的噪声算出反向分布 $q(\boldsymbol{x}_{t-1}|\boldsymbol{x}_t, \boldsymbol{x}_0)$ 的均值，并用重参数化采样出上一步状态：
 
 $$
-\boldsymbol{x}_{t-1} = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) \right) + \sigma_t \boldsymbol{z}
+\boldsymbol{x}_{t-1} = \boldsymbol{\mu}_\theta + \sigma_t \boldsymbol{z} = \frac{1}{\sqrt{\alpha_t}} \left( \boldsymbol{x}_t - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}} \boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) \right) + \sigma_t \boldsymbol{z}
 $$
 
-（其中标准差 $\sigma_t$ 取 $\sqrt{\tilde{\beta}_t}$ 或 $\sqrt{\beta_t}$，论文实验表明两者在效果上非常接近。）
+（其中标准差 $\sigma_t$ 按推导应为 $\sqrt{\tilde{\beta}_t}$. 论文也尝试了取 $\sqrt{\beta_t}$，实验表明两者在效果上非常接近。）
 
 3. 循环结束后输出 $\boldsymbol{x}_0$，即生成的图片。
+
+### 结果分析
+
+我们理解一下上面这个 $\boldsymbol{x}_{t-1}$ 的采样公式。
+
+网络预测出噪声 $\boldsymbol{\epsilon}_\theta$ 后，按前向公式反推，这一步“一步到位”估出来的原图 $\hat{\boldsymbol{x}}_0$ 就是：
+
+$$
+\hat{\boldsymbol{x}}_0 = \frac{1}{\sqrt{\bar{\alpha}_t}}\left(\boldsymbol{x}_t - \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}_\theta\right) \iff \boldsymbol{x}_t = \sqrt{\bar{\alpha}_t}\hat{\boldsymbol{x}}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}_\theta
+$$
+
+现在把右边这个 $\boldsymbol{x}_t$ 直接代回 $\boldsymbol{x}_{t-1}$ 采样公式的均值项里（利用 $\frac{\sqrt{\bar{\alpha}_t}}{\sqrt{\alpha_t}} = \sqrt{\bar{\alpha}_{t-1}}$ 和 $1 - \beta_t = \alpha_t$）：
+
+$$
+\begin{aligned}
+\boldsymbol{\mu}_\theta &= \frac{1}{\sqrt{\alpha_t}} \left( \sqrt{\bar{\alpha}_t}\hat{\boldsymbol{x}}_0 + \sqrt{1 - \bar{\alpha}_t}\boldsymbol{\epsilon}_\theta - \frac{\beta_t}{\sqrt{1 - \bar{\alpha}_t}}\boldsymbol{\epsilon}_\theta \right) \\
+  &= \sqrt{\bar{\alpha}_{t-1}}\hat{\boldsymbol{x}}_0 + \frac{1}{\sqrt{\alpha_t}} \cdot \frac{1 - \bar{\alpha}_t - \beta_t}{\sqrt{1 - \bar{\alpha}_t}}\boldsymbol{\epsilon}_\theta \\
+  &= \sqrt{\bar{\alpha}_{t-1}}\hat{\boldsymbol{x}}_0 + \frac{\sqrt{\alpha_t}(1 - \bar{\alpha}_{t-1})}{\sqrt{1 - \bar{\alpha}_t}}\boldsymbol{\epsilon}_\theta
+\end{aligned}
+$$
+
+再算一下 $\boldsymbol{\epsilon}_\theta$ 系数平方，你会发现一个极其工整的恒等式：
+
+$$
+\left(\frac{\sqrt{\alpha_t}(1 - \bar{\alpha}_{t-1})}{\sqrt{1 - \bar{\alpha}_t}}\right)^2 + \underbrace{\frac{1 - \bar{\alpha}_{t-1}}{1 - \bar{\alpha}_t}\beta_t}_{\tilde{\beta}_t} = 1 - \bar{\alpha}_{t-1}
+$$
+
+也就是说，当 $\sigma_t = \sqrt{\tilde{\beta}_t}$ 时，DDPM 的采样公式可以**等价改写**成：
+
+$$
+\boldsymbol{x}_{t-1} = \underbrace{\sqrt{\bar{\alpha}_{t-1}}\,\hat{\boldsymbol{x}}_0}_{\text{削弱后的预测原图}} + \underbrace{\sqrt{1 - \bar{\alpha}_{t-1} - \sigma_t^2}\,\boldsymbol{\epsilon}_\theta}_{\text{保留的旧噪声方向}} + \underbrace{\sigma_t\,\boldsymbol{z}}_{\text{新加入的随机噪声}}
+$$
+
+对照一下 $t-1$ 时刻的标准前向分布：
+
+$$\boldsymbol{x}_{t-1} = \sqrt{\bar{\alpha}_{t-1}}\,\boldsymbol{x}_0 + \sqrt{1 - \bar{\alpha}_{t-1}}\,\boldsymbol{\epsilon}$$
+
+可以看出，采样公式为了凑出 $t-1$ 时刻需要的总噪声方差 $1 - \bar{\alpha}_{t-1}$，把方差分成了两份：
+
+1. 旧噪声 $\boldsymbol{\epsilon}_\theta$（方差占 $1 - \bar{\alpha}_{t-1} - \sigma_t^2$）
+2. 新噪声 $\boldsymbol{z}$（方差占 $\sigma_t^2$）
+
+接下来我们要做一个有点疯狂的事情：令 $\sigma_t = 0$，也就是不再注入新的随机噪声 $\boldsymbol{z}$，只保留旧噪声 $\boldsymbol{\epsilon}_\theta$。那么采样公式就变成：
+
+$$
+\boldsymbol{x}_{t-1} = \sqrt{\bar{\alpha}_{t-1}}\,\hat{\boldsymbol{x}}_0 + \sqrt{1 - \bar{\alpha}_{t-1}}\,\boldsymbol{\epsilon}_\theta
+$$
+
+这样做模型能适应吗？是免训练的吗？答案是肯定的。
+
+本质原因是这样做并没有改变：
+
+$$
+q(\boldsymbol{x}_{t-1}\vert{}\boldsymbol{x}_0) = \mathcal{N}(\sqrt{\bar{\alpha}_{t-1}}\boldsymbol{x}_0, (1 - \bar{\alpha}_{t-1})\mathbf{I})
+$$
+
+这一边缘分布。只要每一步时间步我们都能得到符合这一边缘分布的采样，那么最终得到的图片 $\boldsymbol{x}_0$ 也会符合原始数据分布 $q(\boldsymbol{x}_0)$，不会出现偏差。
+
+这样改动真正的影响在于，只有当 $\sigma_t = \sqrt{\tilde{\beta}_t}$ 时，$q(\boldsymbol{x}_{t-1}\vert{}\boldsymbol{x}_t, \boldsymbol{x}_0)$ 所对应的加噪过程才是马尔可夫的。如果考虑 $\sigma_t$ 取其他值，那么加噪过程（广义的非马尔可夫前向过程）实际上是：
+
+$$
+q_\sigma(\boldsymbol{x}_t \mid \boldsymbol{x}_{t-1}, \boldsymbol{x}_0) = \mathcal{N}\left( \boldsymbol{x}_t;\; c\,\boldsymbol{x}_{t-1} + \left(\sqrt{\bar{\alpha}_t} - c\sqrt{\bar{\alpha}_{t-1}}\right)\boldsymbol{x}_0,\; \frac{1 - \bar{\alpha}_t}{1 - \bar{\alpha}_{t-1}}\sigma_t^2\,\mathbf{I} \right)
+$$
+
+其中系数 $c$ 为
+
+$$
+c = \frac{\sqrt{(1 - \bar{\alpha}_t)(1 - \bar{\alpha}_{t-1} - \sigma_t^2)}}{1 - \bar{\alpha}_{t-1}}
+$$
+
+可见 $\sqrt{\bar{\alpha}_t} - c\sqrt{\bar{\alpha}_{t-1}} = 0$ 时才能消掉 $\boldsymbol{x}_0$，解出来就是 $\sigma_t^2 = \tilde{\beta}_t$.
+
+但是由于我们只是在推理过程修改 $\sigma_t$，所以没有任何副作用！实际上它可以取任何值。
+
+## DDIM
+
+DDIM 与 DDPM 的唯一区别就是
+
+$$
+\sigma_t = 0
+$$
+
+没了。
+
+表面上是一个非常简单的改动，实际上带来的效果非常显著。
+
+- 推理加速
+- 完全确定的推理过程
+- DDIM Inversion：有了确定的去噪过程，就可以倒着算
