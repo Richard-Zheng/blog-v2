@@ -607,7 +607,7 @@ $$
 
 可见 $\sqrt{\bar{\alpha}_t} - c\sqrt{\bar{\alpha}_{t-1}} = 0$ 时才能消掉 $\boldsymbol{x}_0$，解出来就是 $\sigma_t^2 = \tilde{\beta}_t$.
 
-但是由于我们只是在推理过程修改 $\sigma_t$，所以没有任何副作用！实际上它可以取任何值。
+但是由于我们只是在推理过程修改 $\sigma_t$，所以没有任何副作用！实际上它可以取区间 $[0, \sqrt{1 - \bar{\alpha}_{t-1}}]$ 内的任何值。
 
 ## DDIM
 
@@ -624,3 +624,255 @@ $$
 - 推理加速
 - 完全确定的推理过程
 - DDIM Inversion：有了确定的去噪过程，就可以倒着算
+
+## Score Matching
+
+到目前为止，我们从极大似然和变分下界（ELBO）出发，一路靠概率和代数推导出了 DDPM 和 DDIM。
+
+但是，整个过程仍然让人迷惑。尤其是单看最后的推理过程的时候，为什么神经网络去噪的每一步都直接算出来了一个原始的干净时间步分布的 $\hat{\boldsymbol{x}}_0$，以及噪声？然后再把噪声缩放加权相加，得到满足上一时间步分布的 $\boldsymbol{x}_{t-1}$. 看起来好像在绕一个大圈子。
+
+要回答这个问题，我们需要暂时忘掉 VAE 和 ELBO，去看看同一时期学术界的另一条平行路线 Score Matching（分数匹配）。
+
+### 能量模型
+
+开始之前，先回忆一下分类任务里的 Softmax.
+
+假设你在做 10 分类（猫、狗、飞机……），神经网络输出 10 个任意实数（logits）：$f_1, f_2, \dots, f_{10}$.
+
+这些数有正有负，加起来也不等于 1，不能直接当概率。为了转换成合法的概率分布，我们用的是 Softmax.
+
+1. 套个指数 $e^{(\cdot)}$：把所有数变成正数；
+2. 归一化：让所有类别的概率加起来刚好等于 1。
+
+$$
+p(y=i) = \frac{e^{f_i}}{\sum_{j=1}^{10} e^{f_j}}
+$$
+
+到了生成模型，我们不做分类了，而是想让神经网络直接给任意一张图片 $\boldsymbol{x}$ 打个分，输出“这张图是真实照片的概率” $p_\theta(\boldsymbol{x})$.
+
+1. 让神经网络给输入图片 $\boldsymbol{x}$ 打一个任意实数分 $f_\theta(\boldsymbol{x})$（越像真图，分数越高）。
+2. 然后取 Softmax，因为像素是连续值，求和 $\sum$ 就变成了积分 $\int$.
+
+$$
+p_\theta(\boldsymbol{x}) = \frac{e^{f_\theta(\boldsymbol{x})}}{\int e^{f_\theta(\boldsymbol{x})}\, d\boldsymbol{x}}
+$$
+
+借用统计物理的习惯，我们把打分反过来叫能量 $E_\theta(\boldsymbol{x}) = -f_\theta(\boldsymbol{x})$。逻辑是“能量越低越稳定、出现概率越大”（就像小球总是滚到山谷最低点），所以真实图片能量低、乱码噪声能量高。
+
+另外分母叫做配分函数 (Partition Function)
+
+$$
+Z_\theta = \int e^{-E_\theta(\boldsymbol{x})}\, d\boldsymbol{x}
+$$
+
+合起来就是
+
+$$
+p_\theta(\boldsymbol{x}) = \frac{1}{Z_\theta} e^{-E_\theta(\boldsymbol{x})}
+$$
+
+但是我们又遇到了类似的问题：$Z_\theta$ 在高维图像空间里根本积不出来。这时 Score Function 出场了
+
+$$
+\begin{aligned}
+\boldsymbol{s}_\theta(\boldsymbol{x}) &= \nabla_{\boldsymbol{x}} \log p_\theta(\boldsymbol{x}) \\
+  &= -\nabla_{\boldsymbol{x}} E_\theta(\boldsymbol{x}) - \nabla_{\boldsymbol{x}} \log Z_\theta \\
+  &= -\nabla_{\boldsymbol{x}} E_\theta(\boldsymbol{x})
+\end{aligned}
+$$
+
+由于 $\log Z_\theta$ 是一个常数（不依赖于 $\boldsymbol{x}$），所以它的梯度为零。
+
+假设我们学习好了 $\theta$，采样过程就是随机取一个初始点 $\boldsymbol{x}_T \sim \mathcal{N}(0, \mathbf{I})$，然后沿着梯度 $\nabla_{\boldsymbol{x}} \log p_\theta(\boldsymbol{x})$ 的方向迭代更新。
+
+为了防止所有点全扎堆卡在同一个山头（局部极值，导致生成失去多样性），每走一步顺便加一点点高斯抖动（朗之万动力学）。
+
+$$
+\boldsymbol{x}_{k+1} = \boldsymbol{x}_k + \frac{\eta}{2} \boldsymbol{s}_\theta(\boldsymbol{x}_k) + \sqrt{\eta}\,\boldsymbol{z}_k, \quad \boldsymbol{z}_k \sim \mathcal{N}(0, \mathbf{I})
+$$
+
+我们已经解决了问题的一半：采样，或者说模型推理。现在来看如何训练。
+
+### Denoising Score Matching
+
+#### 一张图的情况
+
+先考虑最最简单的情况：整个训练集或者说整个世界只有一张合法的图片，记作图像空间里的一个点 $\boldsymbol{a}$。
+
+这时 $p_{\text{data}}(\boldsymbol{x}) = \delta(\boldsymbol{x}-\boldsymbol{a})$ 是一个只在 $\boldsymbol{a}$ 点无穷高、其余地方全为 $0$ 的狄拉克 $\delta$ 函数。
+
+在 $\boldsymbol{a}$ 点之外的任何位置，概率都是 $0$，$\log 0$ 没定义，梯度压根不存在。
+
+为了解决这个问题，我们给 $\boldsymbol{a}$ 加高斯噪声。得到平滑的分布：
+
+$$
+q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) = \mathcal{N}(\tilde{\boldsymbol{x}};\, \boldsymbol{a},\, \sigma^2\mathbf{I})
+$$
+
+此时整个空间处处都有非零概率了！就好像是把一个尖峰拍扁成了小山。直接把它的对数写出来求导，算它的 Score：
+
+$$
+\begin{aligned}
+&\log q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) = -\frac{\Vert{}\tilde{\boldsymbol{x}} - \boldsymbol{a}\Vert{}^2}{2\sigma^2} + C \\
+&\implies \nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) = \frac{\boldsymbol{a} - \tilde{\boldsymbol{x}}}{\sigma^2}
+\end{aligned}
+$$
+
+第二行就是 Score. 几何意义很直观：向量 $\boldsymbol{a} - \tilde{\boldsymbol{x}}$ 就是一根从当前带噪点 $\tilde{\boldsymbol{x}}$ 指向原图 $\boldsymbol{a}$ 的箭头。离原图越远，拉力越大；到达原图时箭头归零。
+
+训练方法：随便抽个噪声 $\boldsymbol{\epsilon}$ 算出 $\tilde{\boldsymbol{x}}$，拿 MSE 让神经网络 $\boldsymbol{s}_\theta(\tilde{\boldsymbol{x}})$ 去拟合 $\frac{\boldsymbol{a} - \tilde{\boldsymbol{x}}}{\sigma^2}$ 就行。
+
+对照采样（推理）步骤来看，这样做确实可以采样得到 $\boldsymbol{a}$ 附近的点。
+
+#### 两张图的情况
+
+现在数据集里有两张图：$\boldsymbol{a}$ 和 $\boldsymbol{b}$，各占 50% 概率。给它们各自加上标准差为 $\sigma$ 的高斯噪声后，整体分布变成了两座山峰叠在一起的高斯混合模型：
+
+$$
+q_\sigma(\tilde{\boldsymbol{x}}) = \frac{1}{2} q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) + \frac{1}{2} q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{b})
+$$
+
+用对数求导法则 $\nabla \log f = \frac{\nabla f}{f}$ 以及反过来的 $\nabla q = q \nabla \log q$，只需两步：
+
+$$
+\begin{aligned} \nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}}) &= \frac{\frac{1}{2}\nabla_{\tilde{\boldsymbol{x}}} q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) + \frac{1}{2}\nabla_{\tilde{\boldsymbol{x}}} q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{b})}{q_\sigma(\tilde{\boldsymbol{x}})} \\ &= \underbrace{\frac{\frac{1}{2}q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a})}{q_\sigma(\tilde{\boldsymbol{x}})}}_{w_a \,=\, q(\boldsymbol{a}\mid\tilde{\boldsymbol{x}})} \nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{a}) + \underbrace{\frac{\frac{1}{2}q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{b})}{q_\sigma(\tilde{\boldsymbol{x}})}}_{w_b \,=\, q(\boldsymbol{b}\mid\tilde{\boldsymbol{x}})} \nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}} \mid \boldsymbol{b}) \end{aligned}
+$$
+
+仔细看系数 $w_a$ 和 $w_b$：由贝叶斯公式，它们恰好就是“看到带噪图 $\tilde{\boldsymbol{x}}$ 后，它来自 $\boldsymbol{a}$ 还是 $\boldsymbol{b}$ 的后验概率”，且 $w_a + w_b = 1$！把第一步算好的单点箭头代进去：
+
+$$
+\nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}}) = w_a \frac{\boldsymbol{a} - \tilde{\boldsymbol{x}}}{\sigma^2} + w_b \frac{\boldsymbol{b} - \tilde{\boldsymbol{x}}}{\sigma^2} = \frac{(w_a \boldsymbol{a} + w_b \boldsymbol{b}) - \tilde{\boldsymbol{x}}}{\sigma^2}
+$$
+
+直觉上非常合理：
+
+- 如果 $\tilde{\boldsymbol{x}}$ 离 $\boldsymbol{a}$ 很近，$w_a \approx 1, w_b \approx 0$，箭头死死指向 $\boldsymbol{a}$；
+- 如果 $\tilde{\boldsymbol{x}}$ 落在 $\boldsymbol{a}$ 和 $\boldsymbol{b}$ 正中间，$w_a = w_b = 0.5$，箭头指向两者的中点（左右拉力刚好抵消，此时靠朗之万动力学里那一点随机噪声 $\sqrt{\eta}\boldsymbol{z}$ 轻轻推一把，就能打破对称，滑向 $\boldsymbol{a}$ 或 $\boldsymbol{b}$ 中的某一边）。
+
+现在假设我们偷懒，继续沿用第一步“只有 1 张图”的傻瓜训练法：每次训练随机挑 $\boldsymbol{a}$ 或 $\boldsymbol{b}$ 中的一张，加噪得到 $\tilde{\boldsymbol{x}}$，强行让网络 $\boldsymbol{s}_\theta(\tilde{\boldsymbol{x}})$ 用 MSE 去拟合指向那一张图的箭头（抽到 $\boldsymbol{a}$ 就拟合 $\boldsymbol{v}_a = \frac{\boldsymbol{a}-\tilde{\boldsymbol{x}}}{\sigma^2}$，抽到 $\boldsymbol{b}$ 就拟合 $\boldsymbol{v}_b = \frac{\boldsymbol{b}-\tilde{\boldsymbol{x}}}{\sigma^2}$）。
+
+站在神经网络的视角想一想：当它看到某一张模糊的 $\tilde{\boldsymbol{x}}$ 时，它并不知道这张图是猫加噪来的还是狗加噪来的——它只知道在这位置上，训练标签有 $w_a$ 的概率要求它输出 $\boldsymbol{v}_a$，有 $w_b$ 的概率要求它输出 $\boldsymbol{v}_b$。为了让均方误差 
+
+$$
+w_a\Vert{}\boldsymbol{s} - \boldsymbol{v}_a\Vert{}^2 + w_b\Vert{}\boldsymbol{s} - \boldsymbol{v}_b\Vert{}^2
+$$
+
+最小，对 $\boldsymbol{s}$ 求导令其为 $0$，网络学到的最优解必然是按概率加权的平均值：
+
+$$
+\boldsymbol{s}^*(\tilde{\boldsymbol{x}}) = w_a \boldsymbol{v}_a + w_b \boldsymbol{v}_b = \nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}})
+$$
+
+这不偏不倚，刚好就是上面算出来的真实双峰 Score！ 这就是 Denoising Score Matching（去噪分数匹配）的全部精髓：用单张图的条件箭头做 MSE 训练，MSE 天生求期望的特性会自动帮我们完成贝叶斯加权，直接逼近未知的全局混合分布的真实梯度。
+
+#### 真实数据的情况
+
+推广到包含海量图片的真实数据分布 $p_{\text{data}}(\boldsymbol{x}_0)$，只是把两项求和换成积分，公式结构一字不差：
+
+$$
+\nabla_{\tilde{\boldsymbol{x}}} \log q_\sigma(\tilde{\boldsymbol{x}}) = \mathbb{E}_{\boldsymbol{x}_0 \sim q(\boldsymbol{x}_0 \mid \tilde{\boldsymbol{x}})} \left[ \frac{\boldsymbol{x}_0 - \tilde{\boldsymbol{x}}}{\sigma^2} \right] = \frac{\mathbb{E}[\boldsymbol{x}_0 \mid \tilde{\boldsymbol{x}}] - \tilde{\boldsymbol{x}}}{\sigma^2}
+$$
+
+（这个等式在统计学里叫 Tweedie 公式。）
+
+Noise Conditional Score Networks (NCSN)：我们可以把 $\sigma$ 设为一个随时间步 $t$ 变化的函数 $\sigma_t$，得到一连串不同时间步下的带噪分布 $q_{\sigma_t}(\tilde{\boldsymbol{x}}_t)$，以及对应的 Score $\nabla_{\tilde{\boldsymbol{x}}_t} \log q_{\sigma_t}(\tilde{\boldsymbol{x}}_t)$。满足
+
+$$
+\sigma_1 < \sigma_2 < \dots < \sigma_T
+$$
+
+模型的加噪过程即为
+
+$$
+q_t(\boldsymbol{x}_t \mid \boldsymbol{x}_0) = \mathcal{N}(\boldsymbol{x}_0,\, \sigma_t^2\mathbf{I})
+$$
+
+这样做使得采样时可以先从大的 $\sigma_T$ 开始，此时大噪声会让概率分布更均匀地铺满整个空间，方便模型学习梯度。
+
+如果把 DDPM 前向边缘分布
+
+$$
+q(\boldsymbol{x}_t \mid \boldsymbol{x}_0) = \mathcal{N}(\sqrt{\bar{\alpha}_t}\boldsymbol{x}_0, (1 - \bar{\alpha}_t)\mathbf{I})
+$$
+
+代入单个点的 Score 公式
+
+$$
+\nabla_{\boldsymbol{x}_t} \log q(\boldsymbol{x}_t \mid \boldsymbol{x}_0) = -\frac{\boldsymbol{x}_t - \sqrt{\bar{\alpha}_t}\boldsymbol{x}_0}{1 - \bar{\alpha}_t} = -\frac{\boldsymbol{\epsilon}}{\sqrt{1 - \bar{\alpha}_t}}
+$$
+
+于是
+
+$$
+\boldsymbol{\epsilon}_\theta(\boldsymbol{x}_t, t) = -\sqrt{1 - \bar{\alpha}_t}\,\boldsymbol{s}_\theta(\boldsymbol{x}_t, t)
+$$
+
+两条线在此刻合流：DDPM 预测噪声和 Score Matching 预测概率梯度场本质上是一回事。
+
+区别在于，DDPM 是 VP (Variance Preserving) 的马尔可夫前向过程，噪声方差随时间步变化；而 Score Matching 是 VE (Variance Exploding) 的非马尔可夫前向过程，噪声方差随时间步单调增加。
+
+## SDE
+
+为了得到一个大一统的理论，需要使用随机微分方程（Stochastic Differential Equation, SDE）来描述整个加噪和去噪的连续过程。因为 $\Delta t \to 0$ 时能简化很多东西。
+
+**VP-SDE**
+
+SDE 视角下的 DDPM 就是 VP-SDE（Variance Preserving SDE）：
+
+DDPM 单步加噪（设单步加噪量 $\beta_i$ 正比于步长 $\Delta t$ 也即 $\beta_i = \beta(t_i)\,\Delta t$）
+
+$$
+\boldsymbol{x}_{t+\Delta t} = \sqrt{1 - \beta(t)\Delta t}\,\boldsymbol{x}_t + \sqrt{\beta(t)\Delta t}\,\boldsymbol{\epsilon}
+$$
+
+当 $\Delta t \to 0$ 时，$\sqrt{1 - \beta\Delta t} \to 1 - \frac{1}{2}\beta\Delta t$，有
+
+$$
+\begin{aligned}
+d\boldsymbol{x} &= \lim_{\Delta t \to 0} (\boldsymbol{x}_{t+\Delta t} - \boldsymbol{x}_t) \\
+  &= \lim_{\Delta t \to 0} \left( -\frac{1}{2}\beta(t)\Delta t\,\boldsymbol{x}_t + \sqrt{\beta(t)\Delta t}\,\boldsymbol{\epsilon} \right) \\
+  &= -\frac{1}{2}\beta(t)\boldsymbol{x}\,dt + \sqrt{\beta(t)}\,d\boldsymbol{w}
+\end{aligned}
+$$
+
+$\boldsymbol{w}$ 是一个标准布朗运动（Wiener Process），它的增量 $d\boldsymbol{w}$ 服从 $\mathcal{N}(0, dt)$.
+
+得到 VP-SDE：
+
+$$
+d\boldsymbol{x} = -\frac{1}{2}\beta(t)\boldsymbol{x}\,dt + \sqrt{\beta(t)}\,d\boldsymbol{w}
+$$
+
+可以看到如果没有第二项（Diffusion 项）的话，第一项（Drift 项）会让 $\boldsymbol{x}$ 随时间指数衰减到 $\boldsymbol{0}$，也就是原点。加上 Diffusion 项后，$\boldsymbol{x}$ 最终分布为标准高斯。
+
+**VE-SDE**
+
+VE-SDE（Variance Exploding SDE）对应 Score Matching 的 NCSN.
+
+不缩原图，只增加噪声方差 $\sigma^2(t)$，单步增量方差为
+
+$$
+\Delta(\sigma^2) = \frac{d[\sigma^2(t)]}{dt}\Delta t
+$$
+
+得到 VE-SDE：
+
+$$
+d\boldsymbol{x} = \sqrt{\frac{d[\sigma^2(t)]}{dt}}\,d\boldsymbol{w}
+$$
+
+现在，所有扩散模型的前向过程全部统一成一个极简形式：
+
+$$
+d\boldsymbol{x} = \underbrace{\boldsymbol{f}(\boldsymbol{x}, t)\,dt}_{\text{Drift}} + \underbrace{g(t)\,d\boldsymbol{w}}_{\text{Diffusion}}
+$$
+
+速度场有很多有用的性质，其中有两条在这里特别重要。
+
+概率总和永远等于 $1$（水流既不凭空产生也不凭空消失）。某一点密度的增加速度，等于流入减去流出，即连续性方程（Continuity Equation）：
+
+$$
+\frac{\partial p_t}{\partial t} = -\nabla \cdot (p_t \boldsymbol{v})
+$$
+
+(注：散度 $\nabla \cdot (p_t\boldsymbol{v})$ 衡量某点的净流出量，净流出为正，局部密度就下降，所以前面带负号。)
